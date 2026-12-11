@@ -1,0 +1,62 @@
+// 1. 總離港班次 (Total HKE Scheduled Departures)
+HKE Total Flights = 
+COUNTROWS('vw_pbi_hke_flight_fact')
+
+// 2. 實際執飛班次 (Operated Flights)
+HKE Operated Flights = 
+CALCULATE(
+    COUNTROWS('vw_pbi_hke_flight_fact'),
+    'vw_pbi_hke_flight_fact'[status_type] = "Dep"
+)
+
+// 3. 取消班次數 (Cancelled Flights)
+HKE Cancelled Flights = 
+CALCULATE(
+    COUNTROWS('vw_pbi_hke_flight_fact'),
+    'vw_pbi_hke_flight_fact'[status_type] = "Cancelled"
+)
+
+// 4. 準點率 OTP <= 15 mins (%)
+HKE OTP 15% = 
+DIVIDE(
+    CALCULATE(
+        SUM('vw_pbi_hke_flight_fact'[is_otp_15]),
+        'vw_pbi_hke_flight_fact'[status_type] = "Dep"
+    ),
+    [HKE Operated Flights],
+    0
+)
+
+// 5. 平均正延誤分鐘數 (Avg Positive Delay Mins)
+HKE Avg Delay (Mins) = 
+CALCULATE(
+    AVERAGE('vw_pbi_hke_flight_fact'[delay_minutes_floor_zero]),
+    'vw_pbi_hke_flight_fact'[status_type] = "Dep"
+)
+
+// 6. 最高 60 分鐘班次密集度 (Peak 60-Min Bank Density - 反映 Standby 壓力)
+Peak 60m Bank Density = 
+MAX('vw_pbi_hke_flight_fact'[hke_flights_within_60m_window])
+
+// 7. 平均班次間隔 (Avg Headway Between HKE Departures)
+Avg Headway (Mins) = 
+AVERAGE('vw_pbi_hke_flight_fact'[mins_until_next_hke_dep])
+
+// 8. 跨午夜起飛次數 (Midnight Rollover Count - 影響 FTL Rest 計算)
+Date Rollover Count = 
+SUM('vw_pbi_hke_flight_fact'[is_date_rollover])
+
+// 9. 異常航班總數 (Outlier & Exception Count - Page 3 專用)
+Exception Flight Count = 
+CALCULATE(
+    COUNTROWS('vw_pbi_hke_flight_fact'),
+    'vw_pbi_hke_flight_fact'[anomaly_flag] <> "Normal"
+)
+
+// 10. HKIA 機場離港市佔率 (動態隨日期 Slicer 變化)
+HKIA HKE Share % = 
+DIVIDE(
+    SUM('vw_pbi_daily_market_share'[hke_deps]),
+    SUM('vw_pbi_daily_market_share'[total_airport_deps]),
+    0
+)
